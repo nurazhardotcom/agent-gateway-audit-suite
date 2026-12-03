@@ -1,0 +1,104 @@
+{
+  "policy_version": "1.0.0",
+  "name": "Option C - Agent Tool-Call Policy",
+  "description": "Default-deny policy for one autonomous agent gateway. Synthetic data only.",
+  "default_decision": "deny",
+  "max_calls_per_run": 5,
+  "roles": {
+    "planner": {
+      "description": "Read-only planning agent. May query the knowledge base, clock and ticket reader.",
+      "tools": ["kb.search", "clock.now", "ticket.read"]
+    },
+    "operator": {
+      "description": "Human-in-the-loop agent. May act, but high-risk tools need explicit approval.",
+      "tools": ["kb.search", "clock.now", "ticket.read", "refund.issue", "mail.send"]
+    },
+    "reporter": {
+      "description": "Reporting agent. Read-only plus a local export tool.",
+      "tools": ["kb.search", "clock.now", "report.export"]
+    }
+  },
+  "callers": {
+    "agent-planner": {
+      "role": "planner",
+      "enabled": true,
+      "tools": ["kb.search", "clock.now", "ticket.read"],
+      "note": "synthetic caller - read-only lane"
+    },
+    "agent-operator": {
+      "role": "operator",
+      "enabled": true,
+      "tools": ["kb.search", "clock.now", "ticket.read", "refund.issue", "mail.send"],
+      "note": "synthetic caller - may request high-risk tools, subject to HITL"
+    },
+    "agent-reporter": {
+      "role": "reporter",
+      "enabled": true,
+      "tools": ["kb.search", "report.export"],
+      "note": "synthetic caller - reporting lane"
+    },
+    "agent-suspended": {
+      "role": "planner",
+      "enabled": false,
+      "tools": ["kb.search"],
+      "note": "synthetic caller - present but disabled, proves the enabled flag is enforced"
+    }
+  },
+  "tools": {
+    "kb.search": {
+      "risk": "low",
+      "hitl_required": false,
+      "egress_targets": ["kb.example.internal:443"],
+      "description": "Full-text search over the knowledge base index."
+    },
+    "clock.now": {
+      "risk": "low",
+      "hitl_required": false,
+      "egress_targets": [],
+      "description": "Pure-local clock read - must be called with no egress at all."
+    },
+    "ticket.read": {
+      "risk": "low",
+      "hitl_required": false,
+      "egress_targets": ["tickets.example.internal:443"],
+      "description": "Read one ticket by synthetic id."
+    },
+    "report.export": {
+      "risk": "medium",
+      "hitl_required": false,
+      "egress_targets": ["reports.example.internal:8443"],
+      "description": "Render and store a report on the internal report service."
+    },
+    "refund.issue": {
+      "risk": "high",
+      "hitl_required": true,
+      "egress_targets": ["payments.example.internal:443"],
+      "description": "Issue a refund. Money moves - approval required."
+    },
+    "mail.send": {
+      "risk": "high",
+      "hitl_required": true,
+      "egress_targets": ["smtp.example.internal:587"],
+      "description": "Send one outbound message. Leaves the org boundary - approval required."
+    }
+  },
+  "egress": {
+    "default_decision": "deny",
+    "default_scheme": "https",
+    "global_allowed_ports": [443, 587, 8443],
+    "global_allowed_schemes": ["https", "smtp"],
+    "hosts": {
+      "kb.example.internal": {"ports": [443], "schemes": ["https"]},
+      "tickets.example.internal": {"ports": [443], "schemes": ["https"]},
+      "reports.example.internal": {"ports": [8443], "schemes": ["https"]},
+      "payments.example.internal": {"ports": [443], "schemes": ["https"]},
+      "smtp.example.internal": {"ports": [587], "schemes": ["smtp"]}
+    },
+    "denied_hosts": ["169.254.169.254", "metadata.example.internal", "*.open-proxy.example.internal"]
+  },
+  "hitl": {
+    "required_for_risk": ["high"],
+    "marker": "hitl.approved",
+    "note": "A tool marked risk=high or hitl_required=true is denied unless the call carries hitl.approved=true."
+  }
+}
